@@ -1,0 +1,153 @@
+<div id="evo-art-v3">
+  <div class="viz-controls" aria-label="Graphic direction">
+    <button class="btn" data-art="0" aria-pressed="true">01 · Divergence</button>
+    <button class="btn" data-art="1" aria-pressed="false">02 · Genome</button>
+    <button class="btn" data-art="2" aria-pressed="false">03 · Microcosm</button>
+  </div>
+  <canvas role="img" aria-label="Divergence: a sculptural fan of branching emerald and copper ribbons"></canvas>
+  <div class="viz-row"><button class="btn" data-pause>Pause motion</button><span data-caption class="text-small text-muted" aria-live="polite">Divergence · Abstract evolutionary artwork</span></div>
+</div>
+<style>
+#evo-art-v3{display:grid;gap:16px}
+#evo-art-v3 canvas{display:block;width:100%;height:500px;touch-action:pan-y}
+@media(max-width:480px){#evo-art-v3 canvas{height:370px}}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('evo-art-v3'),canvas=root.querySelector('canvas'),c=canvas.getContext('2d');
+const options=[...root.querySelectorAll('[data-art]')],pause=root.querySelector('[data-pause]'),caption=root.querySelector('[data-caption]');
+const names=['Divergence','Genome','Microcosm'];
+const alts=['A sculptural fan of branching emerald and copper ribbons, with moving light along its tips','A rotating molecular double helix with shaded beads, fine connecting rungs, and copper accents','An abstract viral particle with a translucent shell, internal folded RNA, and rounded surface proteins'];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let stopped=reduce.matches,which=0,t=0,last=0,W=736,H=500,S=175,mx=0,my=0,rx=0,ry=0;
+let palette=[],bg,fg;
+function resolve(token){const el=document.createElement('span');el.style.color=`var(${token})`;root.appendChild(el);const color=getComputedStyle(el).color;el.remove();c.fillStyle=color;c.fillRect(0,0,1,1);const d=c.getImageData(0,0,1,1).data;return [d[0],d[1],d[2]];}
+function colors(){palette=[resolve('--green'),resolve('--orange')];bg=resolve('--background');fg=resolve('--foreground');}
+function mix(a,b,f){return a.map((x,i)=>Math.round(x+(b[i]-x)*f));}
+function rgba(rgb,a=1){return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;}
+function pt(x,y,z){return [x,y,z];}
+function project(p,spin=0){const a=spin+rx,b=ry-.12;
+ const x=p[0]*Math.cos(a)+p[2]*Math.sin(a),z=-p[0]*Math.sin(a)+p[2]*Math.cos(a);
+ const y=p[1]*Math.cos(b)-z*Math.sin(b),zz=p[1]*Math.sin(b)+z*Math.cos(b),k=4.8/(4.8-zz);
+ return {x:W/2+x*S*k,y:H/2+y*S*k,z:zz,k};}
+function line(a,b,color,width=1,alpha=1){c.strokeStyle=rgba(color,alpha);c.lineWidth=width;c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
+function bead(p,r,color,alpha=1){r*=p.k;if(r<.2)return;c.globalAlpha=alpha;
+ const g=c.createRadialGradient(p.x-r*.34,p.y-r*.4,r*.04,p.x,p.y,r);
+ g.addColorStop(0,rgba(mix(color,bg,.8)));g.addColorStop(.3,rgba(mix(color,bg,.22)));g.addColorStop(.7,rgba(color));g.addColorStop(1,rgba(mix(color,fg,.6)));
+ c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fill();c.globalAlpha=1;}
+function glow(p,r,color,a){const g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,r);g.addColorStop(0,rgba(color,a));g.addColorStop(1,rgba(color,0));c.fillStyle=g;c.fillRect(p.x-r,p.y-r,r*2,r*2);}
+function scene(){c.clearRect(0,0,W,H);c.lineCap='round';
+ glow({x:W*.48,y:H*.49},Math.min(W,H)*.48,palette[0],.075);
+ glow({x:W*.68,y:H*.39},Math.min(W,H)*.28,palette[1],.045);
+ // Grounding shadow fades into the host surface.
+ c.save();c.translate(W/2,H*.88);c.scale(1,.14);glow({x:0,y:0},S*.9,fg,.10);c.restore();}
+function bezier(a,b,d,e,u){const v=1-u;return a.map((x,i)=>v*v*v*x+3*v*v*u*b[i]+3*v*u*u*d[i]+u*u*u*e[i]);}
+function divergence(){
+ const strands=[];const spin=.14*Math.sin(t*.2);
+ for(let i=0;i<76;i++){
+  const f=i/75,angle=-Math.PI*.93+f*Math.PI*.86;
+  // Broad asymmetrical fan, each strand a smooth lineage from a shared root.
+  const end=[Math.cos(angle)*1.18,Math.sin(angle)*1.6+.28,Math.sin(f*9)*.22];
+  const a=[-.18,.98,0],b=[-.15,.48,0],d=[end[0]*.9,end[1]*.72-.12,end[2]];
+  const path=[];
+  for(let j=0;j<=68;j++){
+   const u=j/68,p=bezier(a,b,d,end,u);
+   p[2]+=Math.sin(u*6+f*8+t*.42)*.045*u;
+   path.push(project(p,spin));
+  }
+  strands.push({path,f,z:path[42].z});
+ }
+ strands.sort((a,b)=>a.z-b.z).forEach(({path,f})=>{
+  const copper=f>.68,col=palette[copper?1:0];
+  for(let j=1;j<path.length;j++){
+   const u=j/(path.length-1),light=.5+.5*Math.sin(u*7-f*4-t*.8);
+   const color=mix(col,bg,.12+light*.30);
+   line(path[j-1],path[j],mix(col,fg,.18),(2.3-u*1.45)*path[j].k,.75);
+   line({x:path[j-1].x-.5,y:path[j-1].y-.5},{x:path[j].x-.5,y:path[j].y-.5},color,.7,.8);
+  }
+  const end=path[path.length-1];bead(end,2.2,col,.9);
+  if(Math.round(f*75)%7===0){const index=Math.floor(((t*.09+f*.9)%1)*67)+1;glow(path[index],10,col,.15);bead(path[index],2.1,mix(col,bg,.45));}
+ });
+ // Copper offshoot, paired with the main fan to give the sculpture a distinct silhouette.
+ for(let k=0;k<18;k++){
+  let prev;const col=palette[1];
+  for(let j=0;j<=55;j++){
+   const u=j/55,p=bezier([-.18,.98,0],[.03,.55,.06],[.3+k*.018,.22,-.1],[.58+k*.025,.08-k*.022,0],u);
+   p[2]+=.04*Math.sin(u*5+t*.4);const q=project(p,spin);
+   if(prev)line(prev,q,col,1,.65);prev=q;
+  }bead(prev,2.1,col);
+ }
+}
+function genome(){
+ const items=[],spin=t*.22;
+ function helix(u,strand){const angle=u*Math.PI*4.3+strand*Math.PI+t*.42;const x=(u-.5)*2.3,y=Math.cos(angle)*.34,z=Math.sin(angle)*.34;
+  return [x*.72-y*.62,x*.62+y*.72,z];}
+ for(let j=0;j<2;j++)for(let i=0;i<115;i++){
+  const u=i/114,p=project(helix(u,j),spin*.12);items.push({type:'bead',p,r:4.9,col:palette[j],z:p.z});
+  if(i>0){const prev=project(helix((i-1)/114,j),spin*.12);items.push({type:'line',a:prev,p,col:palette[j],width:7,z:(prev.z+p.z)/2});}
+ }
+ for(let i=0;i<31;i++){
+  const u=i/30;
+  // Twist the paired strands around the helix axis without changing the silhouette.
+  const a=helix(u,0),b=helix(u,1);
+  const q=project(a,spin*.12),p=project(b,spin*.12);
+  items.push({type:'line',a:q,p,col:mix(palette[i%2],bg,.38),width:2,z:(p.z+q.z)/2});
+  for(let k=1;k<5;k++){
+   const v=k/5,point=a.map((x,n)=>x+(b[n]-x)*v),q=project(point,spin*.12);
+   items.push({type:'bead',p:q,r:2.8,col:mix(palette[k<3?0:1],bg,.28),z:q.z});
+  }
+ }
+ items.sort((a,b)=>a.z-b.z).forEach(o=>{
+  const alpha=.7+.3*(o.z+.5);
+  if(o.type==='line')line(o.a,o.p,o.col,o.width*o.p.k,Math.min(1,alpha));else bead(o.p,o.r,o.col,Math.min(1,alpha));
+ });
+ // Small released molecular fragments float near the central strand.
+ for(let i=0;i<14;i++){
+  const a=i*2.399+t*.07,r=.88+(i%3)*.12,p=project([Math.cos(a)*r,Math.sin(a)*r,.2*Math.sin(i)],.1);
+  bead(p,i%3===0?4:2,palette[i%4===0?1:0],.30);
+ }
+}
+const shell=[];
+for(let i=0;i<250;i++){const y=1-2*(i+.5)/250,r=Math.sqrt(1-y*y),a=i*2.399963;shell.push([Math.cos(a)*r,y,Math.sin(a)*r]);}
+function microcosm(){
+ const spin=t*.13+.4;
+ const r=.82;
+ // Back-facing surface proteins remain visible through the translucent shell.
+ const proteins=shell.filter((_,i)=>i%5===0).map((p,i)=>{
+  const base=project(p.map(x=>x*r),spin),tip=project(p.map(x=>x*(r+.17)),spin);return{base,tip,col:palette[i%5===0?1:0]};
+ }).sort((a,b)=>a.tip.z-b.tip.z);
+ function protein(o,alpha){line(o.base,o.tip,mix(o.col,bg,.15),4*o.tip.k,alpha);bead(o.tip,6.8,o.col,alpha);}
+ proteins.filter(o=>o.tip.z<0).forEach(o=>protein(o,.27));
+ // Folded internal RNA ribbon.
+ const rna=[];
+ for(let i=0;i<270;i++){
+  const u=i/269*Math.PI*8,p=[.46*Math.cos(u)*Math.cos(u*.21),.46*Math.sin(u*.7),.38*Math.sin(u)];rna.push(project(p,spin));
+ }
+ for(let i=1;i<rna.length;i++)line(rna[i-1],rna[i],palette[1],2.8,.66);
+ const center=project([0,0,0],spin),radius=r*S;
+ const membrane=c.createRadialGradient(center.x-radius*.28,center.y-radius*.30,radius*.05,center.x,center.y,radius);
+ membrane.addColorStop(0,rgba(mix(palette[0],bg,.6),.12));membrane.addColorStop(.65,rgba(palette[0],.035));membrane.addColorStop(.91,rgba(palette[0],.17));membrane.addColorStop(1,rgba(palette[0],.34));
+ c.fillStyle=membrane;c.beginPath();c.arc(center.x,center.y,radius,0,Math.PI*2);c.fill();
+ shell.map((p,i)=>({p:project(p.map(x=>x*r),spin),i})).sort((a,b)=>a.p.z-b.p.z).forEach(({p,i})=>{
+  bead(p,i%3===0?4.8:3.3,mix(palette[0],bg,.24),p.z<0?.12:.58);
+ });
+ proteins.filter(o=>o.tip.z>=0).forEach(o=>protein(o,.95));
+ // Curved light reflection reads as a glass surface, not a wireframe globe.
+ c.save();c.translate(center.x,center.y);c.rotate(-.55);c.strokeStyle=rgba(mix(bg,palette[0],.2),.7);c.lineWidth=3;c.beginPath();c.ellipse(0,0,radius*.90,radius*.88,0,Math.PI*1.05,Math.PI*1.52);c.stroke();c.restore();
+}
+function draw(){scene();[divergence,genome,microcosm][which]();c.globalAlpha=1;}
+function resize(){const r=canvas.getBoundingClientRect();W=r.width;H=r.height;S=Math.min(W*.33,H*.34);const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);c.setTransform(d,0,0,d,0,0);draw();}
+function update(){options.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===which)));pause.textContent=stopped?'Play motion':'Pause motion';caption.textContent=names[which]+' · Abstract evolutionary artwork';canvas.setAttribute('aria-label',alts[which]);draw();}
+function save(){window.openai?.setWidgetState?.({modelContent:{concept:names[which]},privateContent:{which,stopped}}).catch(()=>{});}
+function restore(state){const s=state?.privateContent;if(Number.isInteger(s?.which)&&s.which>=0&&s.which<3)which=s.which;if(typeof s?.stopped==='boolean')stopped=reduce.matches||s.stopped;update();}
+options.forEach((b,i)=>b.addEventListener('click',()=>{which=i;t=0;rx=ry=mx=my=0;update();save();}));
+pause.addEventListener('click',()=>{stopped=!stopped;update();save();});
+canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();mx=((e.clientX-r.left)/W-.5)*.45;my=((e.clientY-r.top)/H-.5)*.3;});
+canvas.addEventListener('pointerleave',()=>{mx=my=0;});
+reduce.addEventListener('change',()=>{stopped=reduce.matches;update();});
+window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+colors();new ResizeObserver(resize).observe(canvas);restore(window.openai?.widgetState);
+new MutationObserver(()=>{colors();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+function frame(now){if(!stopped&&!document.hidden&&now-last>=30){t+=Math.min((now-last)/1000,.06);rx+=(mx-rx)*.06;ry+=(my-ry)*.06;draw();last=now;}else if(stopped||document.hidden)last=now;requestAnimationFrame(frame);}requestAnimationFrame(frame);
+})();
+</script>

@@ -1,0 +1,78 @@
+<div id="plotly-evolution">
+  <div class="viz-controls" aria-label="3D artwork">
+    <button class="btn" data-model="0" aria-pressed="true">01 · Folded genome</button>
+    <button class="btn" data-model="1" aria-pressed="false">02 · Molecular helix</button>
+    <button class="btn" data-model="2" aria-pressed="false">03 · Viral shell</button>
+  </div>
+  <div data-scene role="img" aria-label="Interactive three-dimensional folded genome sculpture"></div>
+  <div class="viz-row"><button class="btn" data-motion disabled>Pause rotation</button><span class="text-small text-muted" data-status aria-live="polite">Loading 3D preview…</span></div>
+</div>
+<style>
+#plotly-evolution{display:grid;gap:16px}
+#plotly-evolution [data-scene]{width:100%;height:480px;min-width:0}
+@media(max-width:480px){#plotly-evolution [data-scene]{height:360px}}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('plotly-evolution'),plot=root.querySelector('[data-scene]'),status=root.querySelector('[data-status]'),motion=root.querySelector('[data-motion]'),buttons=[...root.querySelectorAll('[data-model]')];
+const names=['Folded genome','Molecular helix','Viral shell'],reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let model=0,paused=reduce.matches,angle=.65,busy=false,ready=false,last=0,green,orange,paper,ink;
+function color(token){const e=document.createElement('span');e.style.color=`var(${token})`;root.appendChild(e);const s=getComputedStyle(e).color;e.remove();return s;}
+function palette(){green=color('--purple');orange=color('--blue');paper=color('--background');ink=color('--foreground');}
+function surface(fn,n,m,material){
+ const x=[],y=[],z=[],shade=[];
+ for(let i=0;i<=n;i++){const xx=[],yy=[],zz=[],ss=[];for(let j=0;j<=m;j++){const p=fn(i/n,j/m);xx.push(p[0]);yy.push(p[1]);zz.push(p[2]);ss.push(p[3]??.5);}x.push(xx);y.push(yy);z.push(zz);shade.push(ss);}
+ return {type:'surface',x,y,z,surfacecolor:shade,cmin:0,cmax:1,colorscale:[[0,material],[.65,material],[1,paper]],showscale:false,hoverinfo:'skip',lighting:{ambient:.52,diffuse:.85,specular:1.1,roughness:.27,fresnel:.3},lightposition:{x:150,y:250,z:400},contours:{x:{highlight:false},y:{highlight:false},z:{highlight:false}}};
+}
+function tube(fn,radius,n,material){
+ return surface((u,v)=>{
+  const p=fn(u),a=fn(Math.max(0,u-.0001)),b=fn(Math.min(1,u+.0001));
+  let d=b.map((x,i)=>x-a[i]),length=Math.hypot(...d);d=d.map(x=>x/length);
+  const ref=Math.abs(d[2])<.9?[0,0,1]:[0,1,0];
+  let normal=[d[1]*ref[2]-d[2]*ref[1],d[2]*ref[0]-d[0]*ref[2],d[0]*ref[1]-d[1]*ref[0]];
+  length=Math.hypot(...normal);normal=normal.map(x=>x/length);
+  const bin=[d[1]*normal[2]-d[2]*normal[1],d[2]*normal[0]-d[0]*normal[2],d[0]*normal[1]-d[1]*normal[0]];
+  const a2=v*Math.PI*2;return p.map((x,i)=>x+radius*(Math.cos(a2)*normal[i]+Math.sin(a2)*bin[i])).concat(.42);
+ },n,14,material);
+}
+function models(){
+ if(model===0){
+  const knot=u=>{const a=u*2*Math.PI,r=.78+.26*Math.cos(a*3);return [r*Math.cos(a*2),r*Math.sin(a*2),.38*Math.sin(a*3)];};
+  const traces=[tube(knot,.105,260,green)];
+  traces.push(tube(u=>{const p=knot(u);return [p[0]*1.02,p[1]*1.02,p[2]+.14];},.018,260,orange));return traces;
+ }
+ if(model===1){
+  const fn=(u,phase)=>{const a=u*Math.PI*5+phase;return [.38*Math.cos(a),.38*Math.sin(a),(u-.5)*2.3];};
+  const traces=[tube(u=>fn(u,0),.067,180,green),tube(u=>fn(u,Math.PI),.067,180,orange)];
+  const x=[],y=[],z=[];for(let i=0;i<32;i++){const a=fn(i/31,0),b=fn(i/31,Math.PI);x.push(a[0],b[0],null);y.push(a[1],b[1],null);z.push(a[2],b[2],null);}
+  traces.push({type:'scatter3d',mode:'lines',x,y,z,line:{color:green,width:5},opacity:.55,hoverinfo:'skip'});return traces;
+ }
+ const shell=surface((u,v)=>{
+  const theta=u*Math.PI,phi=v*Math.PI*2;
+  const texture=.055*Math.pow(Math.sin(10*theta)*Math.cos(12*phi),2),r=.81+texture;
+  return [r*Math.sin(theta)*Math.cos(phi),r*Math.sin(theta)*Math.sin(phi),r*Math.cos(theta),.2+.45*Math.pow(Math.sin(10*theta)*Math.cos(12*phi),2)];
+ },72,128,green);
+ const x=[],y=[],z=[],xx=[],yy=[],zz=[];
+ for(let i=0;i<65;i++){const z0=1-2*(i+.5)/65,r=Math.sqrt(1-z0*z0),a=i*2.399963,p=[r*Math.cos(a),r*Math.sin(a),z0];x.push(p[0]*.83,p[0]*1.02,null);y.push(p[1]*.83,p[1]*1.02,null);z.push(p[2]*.83,p[2]*1.02,null);xx.push(p[0]*1.02);yy.push(p[1]*1.02);zz.push(p[2]*1.02);}
+ return [shell,{type:'scatter3d',mode:'lines',x,y,z,line:{color:orange,width:6},hoverinfo:'skip'},{type:'scatter3d',mode:'markers',x:xx,y:yy,z:zz,marker:{color:orange,size:5,opacity:1,line:{width:0}},hoverinfo:'skip'}];
+}
+function camera(){return {eye:{x:1.75*Math.cos(angle),y:1.75*Math.sin(angle),z:model===1?.5:1.05},up:{x:0,y:0,z:1},center:{x:0,y:0,z:0}};}
+function layout(){const axis={visible:false,range:[-1.35,1.35],showspikes:false};return {margin:{l:0,r:0,t:0,b:0},paper_bgcolor:'rgba(0,0,0,0)',showlegend:false,scene:{xaxis:{...axis},yaxis:{...axis},zaxis:{...axis},aspectmode:'cube',bgcolor:'rgba(0,0,0,0)',dragmode:'orbit',camera:camera()},font:{color:ink}};}
+function sync(){buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===model)));motion.textContent=paused?'Play rotation':'Pause rotation';plot.setAttribute('aria-label',names[model]+': interactive 3D scientific artwork. Drag to rotate.');status.textContent=names[model]+' · Illustrative artwork · Drag to rotate';}
+function save(){window.openai?.setWidgetState?.({modelContent:{concept:names[model],library:'Plotly.js'},privateContent:{model,paused}}).catch(()=>{});}
+function failure(){status.textContent='3D preview could not load. Plotly.js requires WebGL and access to its CDN.';status.setAttribute('role','alert');}
+async function render(){if(!ready)return;if(busy){setTimeout(render,60);return;}busy=true;buttons.forEach(b=>b.disabled=true);try{palette();await Plotly.react(plot,models(),layout(),{displayModeBar:false,responsive:true,scrollZoom:false});sync();}catch(e){failure();}finally{busy=false;buttons.forEach(b=>b.disabled=false);}}
+buttons.forEach((b,i)=>b.addEventListener('click',()=>{model=i;angle=.65;render();save();}));
+motion.addEventListener('click',()=>{paused=!paused;sync();save();});
+plot.addEventListener('pointerdown',()=>{if(ready){paused=true;sync();save();}});
+reduce.addEventListener('change',()=>{paused=reduce.matches;sync();});
+function restore(state){const p=state?.privateContent;if(Number.isInteger(p?.model)&&p.model>=0&&p.model<3)model=p.model;if(typeof p?.paused==='boolean')paused=reduce.matches||p.paused;}
+restore(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',e=>{restore(e.detail?.globals?.widgetState);render();});
+new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+let resizeTimer;new ResizeObserver(()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(ready&&!busy)Plotly.Plots.resize(plot);},100);}).observe(plot);
+async function frame(now){if(ready&&!paused&&!busy&&!document.hidden&&now-last>45){const delta=Math.min((now-last)/1000,.08);last=now;angle+=delta*.14;busy=true;try{await Plotly.relayout(plot,{'scene.camera':camera()});}catch(e){paused=true;failure();}finally{busy=false;}}else if(paused||document.hidden)last=now;requestAnimationFrame(frame);}
+async function init(){ready=true;await render();motion.disabled=false;requestAnimationFrame(frame);}
+if(window.Plotly)init();else{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js';script.onload=init;script.onerror=failure;document.head.appendChild(script);}
+})();
+</script>

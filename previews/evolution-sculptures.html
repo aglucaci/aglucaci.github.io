@@ -1,0 +1,122 @@
+<div id="evolution-sculptures">
+  <div class="viz-controls" aria-label="Art directions">
+    <button class="btn" data-choice="0" aria-pressed="true">01 · Molecular ribbon</button>
+    <button class="btn" data-choice="1" aria-pressed="false">02 · Evolution sculpture</button>
+    <button class="btn" data-choice="2" aria-pressed="false">03 · Virome sphere</button>
+  </div>
+  <canvas role="img" aria-label="Rotating molecular ribbon rendered as a three-dimensional flowing sculpture"></canvas>
+  <div class="viz-row"><button class="btn" data-play>Pause</button><span class="text-small text-muted" data-label aria-live="polite">Molecular ribbon · Abstract scientific artwork</span></div>
+</div>
+<style>
+#evolution-sculptures{display:grid;gap:16px}
+#evolution-sculptures canvas{display:block;width:100%;height:480px;touch-action:pan-y}
+@media(max-width:480px){#evolution-sculptures canvas{height:370px}}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('evolution-sculptures'),canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');
+const buttons=[...root.querySelectorAll('[data-choice]')],play=root.querySelector('[data-play]'),label=root.querySelector('[data-label]');
+const titles=['Molecular ribbon','Evolution sculpture','Virome sphere'];
+const descriptions=['Rotating molecular ribbon rendered as a three-dimensional flowing sculpture','A slowly rotating three-dimensional evolutionary tree with hundreds of fine branches and traveling amber highlights','A rotating sphere of particles surrounded by orbiting ribbons, an abstract depiction of viral diversity'];
+let choice=0,time=2,last=0,w=640,h=480,scale=160,mouseX=0,mouseY=0,tiltX=0,tiltY=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');let paused=reduced.matches;
+let colors=[];
+function palette(){colors=['--green','--orange','--foreground','--background'].map(token=>{const el=document.createElement('span');el.style.color=`var(${token})`;root.appendChild(el);const c=getComputedStyle(el).color;el.remove();return c;});}
+function project(p){
+ const ay=time*.13+tiltX,ax=-.22+tiltY;
+ let x=p[0]*Math.cos(ay)+p[2]*Math.sin(ay),z=-p[0]*Math.sin(ay)+p[2]*Math.cos(ay);
+ const y=p[1]*Math.cos(ax)-z*Math.sin(ax);z=p[1]*Math.sin(ax)+z*Math.cos(ax);
+ const perspective=3.8/(3.8-z);
+ return {x:w/2+x*scale*perspective,y:h/2+y*scale*perspective,z,s:perspective};
+}
+function stroke(a,b,c,alpha,width){ctx.globalAlpha=alpha;ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+function point(p,r,c,alpha=1){ctx.globalAlpha=alpha;ctx.fillStyle=c;ctx.beginPath();ctx.arc(p.x,p.y,r*p.s,0,Math.PI*2);ctx.fill();}
+function lerp(a,b,f){return a.map((x,i)=>x+(b[i]-x)*f);}
+function ribbon(){
+ const strips=[];
+ // A folded, single continuous ribbon, with fine parallel strands.
+ function shape(u,v){const a=u*Math.PI*2,breath=1+.025*Math.sin(time*.6+a*3),r=(.70+.23*Math.cos(3*a)+v*.075)*breath;
+ return [r*Math.cos(2*a),r*Math.sin(2*a),.33*Math.sin(3*a)+v*.09];}
+ for(let j=0;j<21;j++){
+  const v=(j-10)/10;
+  for(let i=0;i<250;i++){
+   const a=project(shape(i/250,v)),b=project(shape((i+1)/250,v));
+   strips.push({a,b,j,i,z:(a.z+b.z)/2});
+  }
+ }
+ strips.sort((a,b)=>a.z-b.z).forEach(({a,b,j,i,z})=>{
+  const bright=.35+.65*(z+1.2)/2.4;
+  const wave=(i/250-time*.06+2)%1;
+  const c=wave<.11?colors[1]:colors[0];
+  stroke(a,b,c,Math.min(.95,bright)*(j===0||j===20?1:.6),j===0||j===20?1.8:.8);
+ });
+ for(let i=0;i<48;i++){
+  const u=(i/48+time*.025)%1,p=project(shape(u,Math.sin(i*2.4)));
+  point(p,i%7===0?2:1,colors[i%7===0?1:0],.7);
+ }
+}
+const branches=[];
+function grow(p,dir,length,depth,seed){
+ const end=p.map((x,i)=>x+dir[i]*length);branches.push({a:p,b:end,depth,seed});
+ if(depth===7)return;
+ const spread=.57-depth*.035;
+ for(let k=0;k<3;k++){
+  const angle=seed*2.399+k*2.094;
+  let d=[dir[0]*.65+Math.cos(angle)*spread,dir[1]*.82-.10,dir[2]*.65+Math.sin(angle)*spread];
+  const len=Math.hypot(...d);d=d.map(x=>x/len);
+  grow(end,d,length*.70,depth+1,seed*3+k+1);
+ }
+}
+grow([0,.94,0],[0,-1,0],.44,0,1);
+function sculpture(){
+ const projected=branches.map(b=>({...b,p:project(b.a),q:project(b.b)}));
+ projected.sort((a,b)=>(a.p.z+a.q.z)-(b.p.z+b.q.z));
+ projected.forEach(b=>{
+  const depthShade=Math.max(.13,Math.min(.9,.5+b.q.z*.55));
+  const pulse=(time*.32-b.depth*.13+b.seed*.002)%3;
+  const lit=pulse>0&&pulse<.16;
+  stroke(b.p,b.q,colors[lit?1:0],depthShade,Math.max(.45,3.8*Math.pow(.68,b.depth))*b.q.s);
+  if(b.depth===7&&b.seed%5===0)point(b.q,lit?2:1.1,colors[lit?1:0],depthShade);
+  if(b.depth<5&&b.seed%4===0){const f=(time*.22+b.seed*.09)%1;point(project(lerp(b.a,b.b,f)),1.8,colors[1],.85);}
+ });
+}
+const sphere=[];
+for(let i=0;i<1100;i++){
+ const y=1-2*(i+.5)/1100,r=Math.sqrt(1-y*y),a=i*2.399963;
+ sphere.push([Math.cos(a)*r,y,Math.sin(a)*r]);
+}
+function globe(){
+ const dots=sphere.map((p,i)=>{
+  const pulse=1+.015*Math.sin(p[1]*9+time);
+  return {p:project(p.map(x=>x*pulse*.83)),i};
+ }).sort((a,b)=>a.p.z-b.p.z);
+ dots.forEach(({p,i})=>{
+  const front=(p.z+1)/2;
+  point(p,i%13===0?2.0:1.05,colors[i%13===0?1:0],.12+front*.75);
+ });
+ const arcs=[];
+ for(let j=0;j<5;j++)for(let i=0;i<150;i++){
+  function orbit(u){const a=u*Math.PI*2,angle=j*.66+.3,r=1.03+j*.035;
+   return [r*Math.cos(a),r*Math.sin(a)*Math.sin(angle),r*Math.sin(a)*Math.cos(angle)];}
+  const a=project(orbit(i/150)),b=project(orbit((i+1)/150));
+  arcs.push({a,b,j,i});
+  if(i===Math.floor(((time*.06+j*.19)%1)*150))point(a,3,colors[1]);
+ }
+ arcs.forEach(({a,b,j})=>stroke(a,b,colors[j===2?1:0],a.z<0?.10:.40,j===2?1.4:.7));
+}
+function draw(){ctx.clearRect(0,0,w,h);ctx.lineCap='round';[ribbon,sculpture,globe][choice]();ctx.globalAlpha=1;}
+function resize(){const r=canvas.getBoundingClientRect();w=r.width;h=r.height;scale=Math.min(w*.33,h*.35);const d=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);draw();}
+function update(){buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===choice)));label.textContent=titles[choice]+' · Abstract scientific artwork';canvas.setAttribute('aria-label',descriptions[choice]);play.textContent=paused?'Play':'Pause';draw();}
+function save(){window.openai?.setWidgetState?.({modelContent:{concept:titles[choice]},privateContent:{choice,paused}}).catch(()=>{});}
+function restore(state){const v=state?.privateContent;if(v&&Number.isInteger(v.choice)&&v.choice>=0&&v.choice<3)choice=v.choice;if(typeof v?.paused==='boolean')paused=reduced.matches||v.paused;update();}
+buttons.forEach((b,i)=>b.addEventListener('click',()=>{choice=i;update();save();}));
+play.addEventListener('click',()=>{paused=!paused;update();save();});
+canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();mouseX=((e.clientX-r.left)/w-.5)*.65;mouseY=((e.clientY-r.top)/h-.5)*.35;});
+canvas.addEventListener('pointerleave',()=>{mouseX=mouseY=0;});
+reduced.addEventListener('change',()=>{paused=reduced.matches;update();});
+window.addEventListener('openai:set_globals',e=>restore(e.detail?.globals?.widgetState));
+palette();new ResizeObserver(resize).observe(canvas);restore(window.openai?.widgetState);
+new MutationObserver(()=>{palette();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});
+function frame(now){if(!paused&&!document.hidden){time+=Math.min((now-last)/1000,.04);tiltX+=(mouseX-tiltX)*.035;tiltY+=(mouseY-tiltY)*.035;draw();}last=now;requestAnimationFrame(frame);}requestAnimationFrame(frame);
+})();
+</script>
